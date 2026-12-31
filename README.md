@@ -1,3 +1,4 @@
+![UART Clock Mismatch Results](results/uart_clock_mismatch.png)
 # UART Receiver Clock Mismatch Analysis
 
 An experimental verification project investigating how differences between transmitter and receiver clock frequencies affect UART communication reliability.
