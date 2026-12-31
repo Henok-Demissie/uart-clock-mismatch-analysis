@@ -1,100 +1,124 @@
+# UART Receiver Clock Mismatch Analysis
 
-# UART Implementation
+An experimental verification project investigating how differences between transmitter and receiver clock frequencies affect UART communication reliability.
 
-A very simple UART implementation, written in Verilog.
+## Overview
+
+UART communication requires the transmitter and receiver to use compatible baud-rate timing. When their actual clock frequencies differ, the receiver's sampling point gradually shifts, potentially causing incorrect data reception.
+
+This project investigates the behavior of a UART receiver under different clock mismatch conditions using Verilog simulation.
+
+## Objectives
+
+- Evaluate UART receiver reliability under clock frequency mismatch.
+- Test multiple mismatch percentages.
+- Identify the observed failure boundary.
+- Analyze how accumulated sampling drift affects received data.
+
+## Test Configuration
+
+| Parameter | Value |
+|---|---:|
+| Nominal clock frequency | 50 MHz |
+| Baud rate | 11520 |
+| Data bits | 8 |
+| Stop bits | 1 |
+| Bytes per test | 256 |
+| Simulation tool | Icarus Verilog |
+
+The transmitter uses its nominal 50 MHz clock. The receiver's physical clock frequency is varied while its nominal configuration remains unchanged.
+
+## Experimental Results
+
+| RX Clock Mismatch | Passed | Failed |
+|---:|---:|---:|
+| 1% | 256 | 0 |
+| 2% | 256 | 0 |
+| 3% | 256 | 0 |
+| 4% | 256 | 0 |
+| 4.5% | 256 | 0 |
+| 4.75% | 256 | 0 |
+| 4.875% | 256 | 0 |
+| 5% | 256 | 0 |
+| 5.5% | 256 | 0 |
+| 5.75% | 128 | 128 |
+| 6% | 128 | 128 |
+
+## Key Findings
+
+- The receiver successfully decoded all 256 bytes at mismatch levels up to 5.5% in these experiments.
+- At 5.75%, the receiver began experiencing significant data corruption.
+- At 6%, 128 of 256 bytes failed.
+- Incorrect sampling positions caused by accumulated timing drift explain the observed failures.
+
+**Important:** These results represent this specific RTL implementation and test configuration. They should not be interpreted as a universal UART clock tolerance specification.
+
+## Repository Structure
+
+```text
+uart-clock-mismatch-analysis/
+├── rtl/
+│   ├── uart_tx.v
+│   └── uart_rx.v
+├── test/
+│   ├── tb_clock_mismatch_1pct_256.v
+│   ├── tb_clock_mismatch_2pct_256.v
+│   ├── tb_clock_mismatch_3pct_256.v
+│   ├── tb_clock_mismatch_4pct_256.v
+│   └── ...
+├── results/
+│   └── uart_clock_mismatch_report.md
+└── README.md
+```
+
+## Running the Simulations
+
+Install Icarus Verilog:
+
+```bash
+sudo apt update
+sudo apt install iverilog
+```
+
+Example: compile and run the 5% mismatch test.
+
+```bash
+iverilog -g2012 -o work/mismatch_5pct.bin \
+rtl/uart_tx.v \
+rtl/uart_rx.v \
+test/tb_clock_mismatch_5pct_256.v
+
+vvp work/mismatch_5pct.bin
+```
+
+Create the `work` directory first if it does not exist:
+
+```bash
+mkdir -p work
+```
+
+## Tools and Technologies
+
+- Verilog HDL
+- Icarus Verilog
+- GTKWave (optional waveform inspection)
+- Linux / WSL
+- Git and GitHub
+
+## Future Improvements
+
+- Add waveform-based timing analysis.
+- Test additional mismatch values around the observed failure boundary.
+- Investigate oversampling and center-of-bit sampling.
+- Explore adaptive baud-rate recovery.
+- Compare different UART receiver architectures.
+
+## Author
+
+**Henok Demissie**
+
+[GitHub Profile](https://github.com/Henok-Demissie)
 
 ---
 
-This is a really simple implementation of a Universal Asynchronous Reciever
-Transmitter (UART) modem. It can be synthesised for use with FPGAs, and is
-small enough to sit along side most existing projects as a peripheral.
-
-It was developed with Icarus Verilog and GTKWave, so should cost you nothing
-to setup and play with in your own simulations.
-
-I have tested it with a Xilinx Artix-7 FPGA using the Arty Development board
-from Digilent. It runs happily using a 50MHz clock and so long as you buffer
-the input and output pins properly, should be able to run much faster.
-
-This isn't the smallest or the fastest UART implementation around, but it
-should be the easiest to integrated into a project.
-
-## Tools
-
-- [Icarus Verilog](http://iverilog.icarus.com/)
-- [GTK Wave](http://gtkwave.sourceforge.net/)
-
-Both can be installed on Ubuntu via the following command:
-
-```sh
-$> sudo apt-get install iverilog gtkwave
-```
-
-## Simulation
-
-To run the simple testbench, you can use the `Makefile`:
-
-```sh
-$> make rx tx
-```
-
-This will build the separate testbenches for the RX and TX modules, run
-their simulations, and output their wave files to `./work/`
-
-## Implementation
-
-When implemented on an Arty Development board using the constraints file in
-`./constraints` and the Xilinx default synthesis strategy, the following
-utilisation numbers are reported:
-
-Module  | Slice LUTs | Slice Registers | Slices | LUT as Logic | LUT FF Pairs
---------|------------|-----------------|--------|--------------|--------------
-`uart_rx` | 51       | 47              | 26     | 51           | 29
-`uart_tx` | 35       | 31              | 18     | 35           | 21
-
-## Modules
-
-### `impl_top`
-
-The top level for the implementation (synthesis) of the simple echo test.
-
-### `uart_rx`
-
-The reciever module.
-
-```verilog
-module uart_rx(
-input                   clk          , // Top level system clock input.
-input                   resetn       , // Asynchronous active low reset.
-input                   uart_rxd     , // UART Recieve pin.
-input                   uart_rx_en   , // Recieve enable
-output                  uart_rx_break, // Did we get a BREAK message?
-output                  uart_rx_valid, // Valid data recieved/available.
-output [PAYLOAD_BITS:0] uart_rx_data   // The recieved data.
-);
-
-parameter   BIT_RATE = 9600;      // Input bit rate of the UART line.
-parameter   CLK_HZ   = 100000000; // Clock frequency in hertz.
-parameter   PAYLOAD_BITS    = 8;  // Number of data bits per UART packet.
-parameter   STOP_BITS       = 1;  // Stop bits per UART packet.
-```
-
-### `uart_tx`
-
-The transmitter module.
-
-```verilog
-module uart_tx(
-input                     clk         , // Top level system clock input.
-input                     resetn      , // Asynchronous active low reset.
-output                    uart_txd    , // UART transmit pin.
-output                    uart_tx_busy, // Module busy sending previous item.
-input                     uart_tx_en  , // Send the data on uart_tx_data
-input  [PAYLOAD_BITS-1:0] uart_tx_data  // The data to be sent
-);
-
-parameter   BIT_RATE = 9600;      // Input bit rate of the UART line.
-parameter   CLK_HZ   = 100000000; // Clock frequency in hertz.
-parameter   PAYLOAD_BITS    = 8;  // Number of data bits per UART packet.
-parameter   STOP_BITS       = 1;  // Stop bits per UART packet.
-```
+*This project is an experimental study of UART receiver timing behavior under clock frequency mismatch.*
