@@ -120,6 +120,4 @@ mkdir -p work
 
 [GitHub Profile](https://github.com/Henok-Demissie)
 
----
-
 *This project is an experimental study of UART receiver timing behavior under clock frequency mismatch.*
